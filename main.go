@@ -211,30 +211,11 @@ func waEventHandler(evt any) {
 					log.Printf("ERROR: %v", err)
 				}
 			}
-			fmt.Println("WhatsApp-Message-ImageMessage:", imageMessage)
-			fmt.Println("WhatsApp-Message-ContactMessage:", v.Message.GetContactMessage())
-			fmt.Println("WhatsApp-Message-LocationMessage:", v.Message.GetLocationMessage())
-			fmt.Println("WhatsApp-Message-ExtendedTextMessage:", v.Message.GetExtendedTextMessage())
-			fmt.Println("WhatsApp-Message-DocumentMessage:", v.Message.GetDocumentMessage())
-			fmt.Println("WhatsApp-Message-AudioMessage:", v.Message.GetAudioMessage())
-			fmt.Println("WhatsApp-Message-VideoMessage:", v.Message.GetVideoMessage())
-			fmt.Println("WhatsApp-Message-ContactsArrayMessage:", v.Message.GetContactsArrayMessage())
-			fmt.Println("WhatsApp-Message-HighlyStructuredMessage:", v.Message.GetHighlyStructuredMessage())
-			fmt.Println("WhatsApp-Message-LiveLocationMessage:", v.Message.GetLiveLocationMessage())
-			fmt.Println("WhatsApp-Message-TemplateMessage:", v.Message.GetTemplateMessage())
-			fmt.Println("WhatsApp-Message-StickerMessage:", v.Message.GetStickerMessage())
-			fmt.Println("WhatsApp-Message-GroupInviteMessage:", v.Message.GetGroupInviteMessage())
-			fmt.Println("WhatsApp-Message-ReactionMessage:", v.Message.GetReactionMessage())
-			fmt.Println("WhatsApp-Message-PollCreationMessage:", v.Message.GetPollCreationMessage())
-			fmt.Println("WhatsApp-Message-PollUpdateMessage:", v.Message.GetPollUpdateMessage())
-			fmt.Println("WhatsApp-Message-PollCreationMessageV2:", v.Message.GetPollCreationMessageV2())
-			fmt.Println("WhatsApp-Message-PinInChatMessage:", v.Message.GetPinInChatMessage())
-			fmt.Println("WhatsApp-Message-PollCreationMessageV3:", v.Message.GetPollCreationMessageV3())
-			fmt.Println("WhatsApp-Message-AlbumMessage:", v.Message.GetAlbumMessage())
-			fmt.Println("WhatsApp-Message-StickerPackMessage:", v.Message.GetStickerPackMessage())
-			fmt.Println("WhatsApp-Message-PollCreationMessageV4:", v.Message.GetPollCreationMessageV4())
-			fmt.Println("WhatsApp-Message-PollCreationMessageV5:", v.Message.GetPollCreationMessageV5())
-			fmt.Println("WhatsApp-Message-PollCreationMessageV6:", v.Message.GetPollCreationMessageV6())
+			if conversation == "" && imageMessage == nil {
+				if types := messageTypes(v.Message); len(types) > 0 {
+					log.Printf("Not forwarding unsupported WhatsApp message: %s", strings.Join(types, ", "))
+				}
+			}
 	}
 }
 
@@ -251,7 +232,8 @@ func main() {
 	accId := getAccount(rpc)
 	configureAccount(&dcBot, accId)
 
-	dbLog := waLog.Stdout("Database", "DEBUG", true)
+	waLogLevel := parseLogLevel(os.Getenv(waLogLevelEnv))
+	dbLog := waLog.Stdout("Database", waLogLevel, true)
 	ctx := context.Background()
 	container, err := sqlstore.New(ctx, "sqlite3", "file:/data/whatsapp.db?_foreign_keys=on", dbLog)
 	if err != nil {
@@ -262,7 +244,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	clientLog := waLog.Stdout("Client", "DEBUG", true)
+	clientLog := waLog.Stdout("Client", waLogLevel, true)
 	waClient = whatsmeow.NewClient(deviceStore, clientLog)
 	waClient.AddEventHandler(waEventHandler)
 	if waClient.Store.ID == nil {
