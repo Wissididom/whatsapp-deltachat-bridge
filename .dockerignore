@@ -1,0 +1,6 @@
+# Contains the WhatsApp session and Delta Chat accounts
+data/
+
+.env
+.git/
+.github/
