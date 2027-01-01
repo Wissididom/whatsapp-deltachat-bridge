@@ -6,7 +6,7 @@ services:
 
     environment:
       DC_ACCOUNTS_PATH: /data
-      # Comma-separated Delta Chat addresses allowed to send WhatsApp messages
+      # Comma-separated Delta Chat addresses allowed to read and send WhatsApp messages
       DC_ALLOWED_SENDERS: ${DC_ALLOWED_SENDERS:-}
       # DEBUG, INFO, WARN or ERROR
       WHATSAPP_LOG_LEVEL: ${WHATSAPP_LOG_LEVEL:-INFO}
