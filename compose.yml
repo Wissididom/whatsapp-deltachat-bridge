@@ -6,6 +6,8 @@ services:
 
     environment:
       DC_ACCOUNTS_PATH: /data
+      # Comma-separated Delta Chat addresses allowed to send WhatsApp messages
+      DC_ALLOWED_SENDERS: ${DC_ALLOWED_SENDERS:-}
 
     volumes:
       - ./data:/data
