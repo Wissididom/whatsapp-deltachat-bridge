@@ -136,7 +136,7 @@ func waEventHandler(evt any) {
 			senderId := v.Info.Sender.User
 			chatId := v.Info.Chat
 			// https://github.com/tulir/whatsmeow/blob/089932318bc2/proto/waE2E/WAWebProtobufsE2E.pb.go#L10365
-			conversation := v.Message.GetConversation();
+			conversation := messageText(v.Message)
 			if conversation != "" {
 				text := fmt.Sprintf(
 					"From: %s (%s) in Chat %s\n\n%s",
