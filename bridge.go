@@ -15,8 +15,8 @@ import (
 )
 
 var (
-	errNoMembers = errors.New("no allowed sender is known yet, open the invite link with an address listed in " + allowedSendersEnv)
-	errOnlyText  = errors.New("only text messages are supported so far")
+	errNoMembers   = errors.New("no allowed sender is known yet, open the invite link with an address listed in " + allowedSendersEnv)
+	errUnsupported = errors.New("this type of message is not supported")
 )
 
 // bridge connects one Delta Chat account with one WhatsApp account.
@@ -132,9 +132,6 @@ func (b *bridge) syncMembers(chat deltachat.FullChat, members []uint32) error {
 // relayToWhatsApp sends a Delta Chat message to the WhatsApp chat linked to its
 // group. In other chats, the message has to start with the recipient.
 func (b *bridge) relayToWhatsApp(ctx context.Context, msg deltachat.Message) error {
-	if msg.File != nil {
-		return errOnlyText
-	}
 	recipient, err := b.chats.waChat(b.accId, msg.ChatId)
 	if err != nil {
 		return fmt.Errorf("could not look up WhatsApp chat: %w", err)
@@ -144,9 +141,28 @@ func (b *bridge) relayToWhatsApp(ctx context.Context, msg deltachat.Message) err
 		if recipient, body, err = parseOutgoing(msg.Text); err != nil {
 			return err
 		}
+		if body == "" && msg.File == nil {
+			return errUsage
+		}
 	}
-	if body == "" {
-		return errOnlyText
+	if msg.ViewType == deltachat.ViewtypeCall || (body == "" && msg.File == nil) {
+		return errUnsupported
 	}
-	return sendToWhatsApp(ctx, b.wa, recipient, body)
+	if msg.File == nil {
+		return sendToWhatsApp(ctx, b.wa, recipient, textMessage(body))
+	}
+
+	media, err := b.uploadFile(ctx, msg, body)
+	if err != nil {
+		return err
+	}
+	if err := sendToWhatsApp(ctx, b.wa, recipient, media); err != nil {
+		return err
+	}
+	if media.AudioMessage != nil && body != "" {
+		if err := sendToWhatsApp(ctx, b.wa, recipient, textMessage(body)); err != nil {
+			return fmt.Errorf("the audio was sent, but not its text: %w", err)
+		}
+	}
+	return nil
 }

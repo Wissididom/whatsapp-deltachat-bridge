@@ -12,11 +12,14 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// sendToWhatsApp sends a text message to a WhatsApp chat.
-func sendToWhatsApp(ctx context.Context, client *whatsmeow.Client, recipient types.JID, body string) error {
-	resp, err := client.SendMessage(ctx, recipient, &waE2E.Message{
-		Conversation: proto.String(body),
-	})
+// textMessage returns a WhatsApp text message.
+func textMessage(text string) *waE2E.Message {
+	return &waE2E.Message{Conversation: proto.String(text)}
+}
+
+// sendToWhatsApp sends a message to a WhatsApp chat.
+func sendToWhatsApp(ctx context.Context, client *whatsmeow.Client, recipient types.JID, message *waE2E.Message) error {
+	resp, err := client.SendMessage(ctx, recipient, message)
 	if err != nil {
 		return err
 	}

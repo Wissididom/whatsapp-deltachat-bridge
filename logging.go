@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"slices"
 	"strings"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -39,4 +40,21 @@ func messageTypes(msg *waE2E.Message) []string {
 		return true
 	})
 	return names
+}
+
+// isContent reports whether any of the message types is something a user wrote
+// or shared, as opposed to changes to other messages and technical messages.
+func isContent(messageTypes []string) bool {
+	return slices.ContainsFunc(messageTypes, func(name string) bool {
+		switch name {
+		case "protocolMessage", "reactionMessage", "encReactionMessage", "pollUpdateMessage",
+			"pinInChatMessage", "keepInChatMessage", "albumMessage", "deviceSentMessage",
+			"fastRatchetKeySenderKeyDistributionMessage", "messageHistoryBundle",
+			"messageHistoryNotice", "stickerSyncRmrMessage", "secretEncryptedMessage",
+			"associatedChildMessage", "encEventResponseMessage", "pollAddOptionMessage",
+			"limitSharingMessage", "groupRootKeyShare", "rootSecretDistributeMessage":
+			return false
+		}
+		return true
+	})
 }

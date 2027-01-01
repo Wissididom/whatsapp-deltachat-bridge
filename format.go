@@ -9,16 +9,17 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-var errUsage = errors.New("start the message with a phone number or WhatsApp address, followed by the text")
+var errUsage = errors.New("start the message with a phone number or WhatsApp address, followed by the text or with a file attached")
 
 // parseOutgoing splits a Delta Chat message of the form "<recipient> <text>".
 // The recipient is a phone number or a full WhatsApp address (JID). It can be
-// followed by a space or a line break.
+// followed by a space or a line break. The text is empty if there is only a
+// recipient.
 func parseOutgoing(text string) (types.JID, string, error) {
 	text = strings.TrimSpace(text)
 	end := strings.IndexFunc(text, unicode.IsSpace)
 	if end < 0 {
-		return types.JID{}, "", errUsage
+		end = len(text)
 	}
 	recipient, body := text[:end], strings.TrimSpace(text[end:])
 	if !strings.Contains(recipient, "@") {
