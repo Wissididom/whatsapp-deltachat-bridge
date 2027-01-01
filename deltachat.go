@@ -9,8 +9,6 @@ import (
 
 	"github.com/chatmail/rpc-client-go/v2/deltachat"
 	"github.com/mdp/qrterminal/v3"
-	"go.mau.fi/whatsmeow/proto/waE2E"
-	"google.golang.org/protobuf/proto"
 )
 
 var dcBot deltachat.Bot
@@ -71,19 +69,13 @@ func runBridgeBot(ctx context.Context, bot *deltachat.Bot, accId uint32) error {
 				log.Printf("WARNING: ignoring message from %s (encrypted: %t), not allowed by %s", msg.Sender.Address, msg.ShowPadlock, allowedSendersEnv)
 				return
 			}
-			targetJid, body, err := parseOutgoing(msg.Text)
-			if err != nil {
-				log.Println(err)
+			if msg.IsInfo {
 				return
 			}
-			resp, err := waClient.SendMessage(
-				context.Background(),
-				targetJid,
-				&waE2E.Message{
-					Conversation: proto.String(body),
-				},
-			)
-			log.Printf("resp=%+v err=%v", resp, err)
+			if err := sendToWhatsApp(context.Background(), waClient, msg.Text); err != nil {
+				log.Printf("ERROR: message %d was not sent to WhatsApp: %v", msgId, err)
+				replyWithError(bot.Rpc, accId, msg, err)
+			}
 		}
 	})
 
