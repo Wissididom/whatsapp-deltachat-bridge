@@ -4,23 +4,38 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"go.mau.fi/whatsmeow/types"
 )
 
+var errUsage = errors.New("start the message with a phone number or WhatsApp address, followed by the text")
+
 // parseOutgoing splits a Delta Chat message of the form "<recipient> <text>".
-// The recipient is a phone number or a full WhatsApp address (JID).
+// The recipient is a phone number or a full WhatsApp address (JID). It can be
+// followed by a space or a line break.
 func parseOutgoing(text string) (types.JID, string, error) {
-	recipient, body, found := strings.Cut(text, " ")
-	if !found {
-		return types.JID{}, "", errors.New("message does not contain a WhatsApp recipient")
+	text = strings.TrimSpace(text)
+	end := strings.IndexFunc(text, unicode.IsSpace)
+	if end < 0 {
+		return types.JID{}, "", errUsage
 	}
-	body = strings.TrimSpace(body)
+	recipient, body := text[:end], strings.TrimSpace(text[end:])
 	if !strings.Contains(recipient, "@") {
-		return types.NewJID(recipient, types.DefaultUserServer), body, nil
+		number := strings.TrimPrefix(recipient, "+")
+		if number == "" || strings.Trim(number, "0123456789") != "" {
+			return types.JID{}, "", errUsage
+		}
+		return types.NewJID(number, types.DefaultUserServer), body, nil
 	}
 	jid, err := types.ParseJID(recipient)
-	return jid, body, err
+	if err != nil {
+		return types.JID{}, "", fmt.Errorf("invalid recipient %q: %w", recipient, err)
+	}
+	if jid.User == "" || jid.Server == "" {
+		return types.JID{}, "", fmt.Errorf("invalid recipient %q", recipient)
+	}
+	return jid, body, nil
 }
 
 // formatForwarded returns the Delta Chat text for a forwarded WhatsApp message.
