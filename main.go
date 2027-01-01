@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/chatmail/rpc-client-go/v2/deltachat"
 	_ "github.com/mattn/go-sqlite3"
@@ -13,50 +16,65 @@ import (
 )
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, func() {
+		log.Println("Shutting down...")
+		stop() // A second signal ends the process immediately
+	})
+	// Errors caused by the shutdown itself are not failures
+	if err := run(ctx); err != nil && ctx.Err() == nil {
+		log.Fatalln("ERROR:", err)
+	}
+}
+
+// run starts the bridge and blocks until ctx is cancelled or an error occurs.
+func run(ctx context.Context) error {
 	// Delta Chat has to be ready before WhatsApp connects, because
 	// waEventHandler forwards messages as soon as they arrive.
 	trans := deltachat.NewIOTransport()
 	if err := trans.Open(); err != nil {
-		log.Fatalln(err)
+		return fmt.Errorf("could not start the Delta Chat RPC server: %w", err)
 	}
 	defer trans.Close()
-	rpc := &deltachat.Rpc{Context: context.Background(), Transport: trans}
-	dcBot = *deltachat.NewBot(rpc)
-	accId, err := getAccount(rpc)
+	// Only startup calls are cancelled on shutdown, so that messages being
+	// forwarded at that moment can still be handed over.
+	startupRpc := &deltachat.Rpc{Context: ctx, Transport: trans}
+	dcBot = *deltachat.NewBot(&deltachat.Rpc{Context: context.Background(), Transport: trans})
+	accId, err := getAccount(startupRpc)
 	if err != nil {
-		log.Fatalln(err)
+		return err
 	}
-	configureAccount(&dcBot, accId)
+	if err := configureAccount(startupRpc, accId); err != nil {
+		return err
+	}
 
 	waLogLevel := parseLogLevel(os.Getenv(waLogLevelEnv))
 	dbLog := waLog.Stdout("Database", waLogLevel, true)
-	ctx := context.Background()
 	container, err := sqlstore.New(ctx, "sqlite3", "file:/data/whatsapp.db?_foreign_keys=on", dbLog)
 	if err != nil {
-		panic(err)
+		return fmt.Errorf("could not open the WhatsApp database: %w", err)
 	}
+	defer container.Close()
 	// If you want multiple sessions, remember their JIDs and use .GetDevice(jid) or .GetAllDevices() instead.
 	deviceStore, err := container.GetFirstDevice(ctx)
 	if err != nil {
-		panic(err)
+		return fmt.Errorf("could not load the WhatsApp session: %w", err)
 	}
 	clientLog := waLog.Stdout("Client", waLogLevel, true)
 	waClient = whatsmeow.NewClient(deviceStore, clientLog)
 	waClient.AddEventHandler(waEventHandler)
+	defer waClient.Disconnect()
 	if waClient.Store.ID == nil {
 		// No ID stored, new login
 		if err := pairWhatsApp(ctx, waClient); err != nil {
-			waClient.Disconnect()
-			trans.Close()
-			log.Fatalln("WhatsApp pairing failed:", err)
+			return fmt.Errorf("WhatsApp pairing failed: %w", err)
 		}
 	} else {
 		// Already logged in, just connect
-		err = waClient.Connect()
-		if err != nil {
-			panic(err)
+		if err := waClient.Connect(); err != nil {
+			return fmt.Errorf("could not connect to WhatsApp: %w", err)
 		}
 	}
-	defer waClient.Disconnect()
-	runBridgeBot(&dcBot, accId)
+	return runBridgeBot(ctx, &dcBot, accId)
 }

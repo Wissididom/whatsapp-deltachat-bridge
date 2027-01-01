@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -26,27 +27,29 @@ func logEvent(bot *deltachat.Bot, accId uint32, event deltachat.EventType) {
 }
 
 // Configure the Delta Chat account if that has not happened yet.
-func configureAccount(bot *deltachat.Bot, accId uint32) {
-	isConf, err := bot.Rpc.IsConfigured(accId)
+func configureAccount(rpc *deltachat.Rpc, accId uint32) error {
+	isConf, err := rpc.IsConfigured(accId)
 	if err != nil {
-		log.Fatalln("could not check Delta Chat configuration:", err)
+		return fmt.Errorf("could not check Delta Chat configuration: %w", err)
 	}
 	if !isConf {
 		log.Println("Bot not configured, configuring...")
 		botFlag := "1"
-		if err := bot.Rpc.SetConfig(accId, "bot", &botFlag); err != nil {
-			log.Fatalln(err)
+		if err := rpc.SetConfig(accId, "bot", &botFlag); err != nil {
+			return fmt.Errorf("could not configure Delta Chat: %w", err)
 		}
-		if err := bot.Rpc.AddTransportFromQr(accId, os.Args[1]); err != nil {
-			log.Fatalln(err)
+		if err := rpc.AddTransportFromQr(accId, os.Args[1]); err != nil {
+			return fmt.Errorf("could not configure Delta Chat: %w", err)
 		}
 	}
+	return nil
 }
 
-func runBridgeBot(bot *deltachat.Bot, accId uint32) {
+// runBridgeBot processes Delta Chat events until ctx is cancelled.
+func runBridgeBot(ctx context.Context, bot *deltachat.Bot, accId uint32) error {
 	sysinfo, err := bot.Rpc.GetSystemInfo()
 	if err != nil {
-		log.Fatalln("could not get Delta Chat system info:", err)
+		return fmt.Errorf("could not get Delta Chat system info: %w", err)
 	}
 	log.Println("Running deltachat core", sysinfo["deltachat_core_version"])
 
@@ -86,7 +89,7 @@ func runBridgeBot(bot *deltachat.Bot, accId uint32) {
 
 	inviteLink, err := bot.Rpc.GetChatSecurejoinQrCode(accId, nil)
 	if err != nil {
-		log.Fatalln("could not get Delta Chat invite link:", err)
+		return fmt.Errorf("could not get Delta Chat invite link: %w", err)
 	}
 	log.Println("Listening at:", inviteLink)
 	config := qrterminal.Config{
@@ -97,8 +100,18 @@ func runBridgeBot(bot *deltachat.Bot, accId uint32) {
 		QuietZone: 1,
 	}
 	qrterminal.GenerateWithConfig(inviteLink, config)
-	if err := bot.Run(); err != nil {
-		log.Fatalln(err)
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- bot.Run() }()
+	select {
+	case <-ctx.Done():
+		bot.Stop()
+		return nil
+	case err := <-stopped:
+		if err != nil {
+			return err
+		}
+		return errors.New("lost connection to the Delta Chat RPC server")
 	}
 }
 
