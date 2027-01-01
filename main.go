@@ -36,7 +36,11 @@ func logEvent(bot *deltachat.Bot, accId uint32, event deltachat.EventType) {
 
 // Configure the Delta Chat account if that has not happened yet.
 func configureAccount(bot *deltachat.Bot, accId uint32) {
-	if isConf, _ := bot.Rpc.IsConfigured(accId); !isConf {
+	isConf, err := bot.Rpc.IsConfigured(accId)
+	if err != nil {
+		log.Fatalln("could not check Delta Chat configuration:", err)
+	}
+	if !isConf {
 		log.Println("Bot not configured, configuring...")
 		botFlag := "1"
 		if err := bot.Rpc.SetConfig(accId, "bot", &botFlag); err != nil {
@@ -49,7 +53,10 @@ func configureAccount(bot *deltachat.Bot, accId uint32) {
 }
 
 func runBridgeBot(bot *deltachat.Bot, accId uint32) {
-	sysinfo, _ := bot.Rpc.GetSystemInfo()
+	sysinfo, err := bot.Rpc.GetSystemInfo()
+	if err != nil {
+		log.Fatalln("could not get Delta Chat system info:", err)
+	}
 	log.Println("Running deltachat core", sysinfo["deltachat_core_version"])
 
 	bot.On(&deltachat.EventTypeInfo{}, logEvent)
@@ -99,7 +106,10 @@ func runBridgeBot(bot *deltachat.Bot, accId uint32) {
 		}
 	})
 
-	inviteLink, _ := bot.Rpc.GetChatSecurejoinQrCode(accId, nil)
+	inviteLink, err := bot.Rpc.GetChatSecurejoinQrCode(accId, nil)
+	if err != nil {
+		log.Fatalln("could not get Delta Chat invite link:", err)
+	}
 	log.Println("Listening at:", inviteLink)
 	config := qrterminal.Config{
 		Level: qrterminal.M,
@@ -115,15 +125,19 @@ func runBridgeBot(bot *deltachat.Bot, accId uint32) {
 }
 
 // Get the first available account or create a new one if none exists.
-func getAccount(rpc *deltachat.Rpc) uint32 {
-	accounts, _ := rpc.GetAllAccountIds()
-	var accId uint32
-	if len(accounts) == 0 {
-		accId, _ = rpc.AddAccount()
-	} else {
-		accId = accounts[0]
+func getAccount(rpc *deltachat.Rpc) (uint32, error) {
+	accounts, err := rpc.GetAllAccountIds()
+	if err != nil {
+		return 0, fmt.Errorf("could not list Delta Chat accounts: %w", err)
 	}
-	return accId
+	if len(accounts) > 0 {
+		return accounts[0], nil
+	}
+	accId, err := rpc.AddAccount()
+	if err != nil {
+		return 0, fmt.Errorf("could not create Delta Chat account: %w", err)
+	}
+	return accId, nil
 }
 
 func extensionFromMime(mimeType string) string {
@@ -229,7 +243,10 @@ func main() {
 	defer trans.Close()
 	rpc := &deltachat.Rpc{Context: context.Background(), Transport: trans}
 	dcBot = *deltachat.NewBot(rpc)
-	accId := getAccount(rpc)
+	accId, err := getAccount(rpc)
+	if err != nil {
+		log.Fatalln(err)
+	}
 	configureAccount(&dcBot, accId)
 
 	waLogLevel := parseLogLevel(os.Getenv(waLogLevelEnv))
@@ -249,26 +266,10 @@ func main() {
 	waClient.AddEventHandler(waEventHandler)
 	if waClient.Store.ID == nil {
 		// No ID stored, new login
-		qrChan, _ := waClient.GetQRChannel(context.Background())
-		err = waClient.Connect()
-		if err != nil {
-			panic(err)
-		}
-		for evt := range qrChan {
-			if evt.Event == "code" {
-				// Render the QR code here
-				//fmt.Println("QR code:", evt.Code)
-				config := qrterminal.Config{
-					Level: qrterminal.M,
-					Writer: os.Stdout,
-					BlackChar: qrterminal.BLACK,
-					WhiteChar: qrterminal.WHITE,
-					QuietZone: 1,
-				}
-				qrterminal.GenerateWithConfig(evt.Code, config)
-			} else {
-				fmt.Println("Login event:", evt.Event)
-			}
+		if err := pairWhatsApp(ctx, waClient); err != nil {
+			waClient.Disconnect()
+			trans.Close()
+			log.Fatalln("WhatsApp pairing failed:", err)
 		}
 	} else {
 		// Already logged in, just connect
