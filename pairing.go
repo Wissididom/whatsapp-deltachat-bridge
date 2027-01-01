@@ -21,7 +21,7 @@ func pairWhatsApp(ctx context.Context, client *whatsmeow.Client) error {
 	if err := client.Connect(); err != nil {
 		return err
 	}
-	return waitForPairing(qrChan, func(code string) {
+	return waitForPairing(ctx, qrChan, func(code string) {
 		qrterminal.GenerateWithConfig(code, qrterminal.Config{
 			Level:     qrterminal.M,
 			Writer:    os.Stdout,
@@ -32,11 +32,22 @@ func pairWhatsApp(ctx context.Context, client *whatsmeow.Client) error {
 	})
 }
 
-// waitForPairing handles pairing events until the channel is closed. The last
-// event decides the result, because some errors still allow another attempt.
-func waitForPairing(qrChan <-chan whatsmeow.QRChannelItem, showCode func(string)) error {
+// waitForPairing handles pairing events until the channel is closed or ctx is
+// cancelled. The last event decides the result, because some errors still allow
+// another attempt.
+func waitForPairing(ctx context.Context, qrChan <-chan whatsmeow.QRChannelItem, showCode func(string)) error {
 	result := errors.New("QR channel closed before pairing finished")
-	for evt := range qrChan {
+	for {
+		var evt whatsmeow.QRChannelItem
+		var open bool
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case evt, open = <-qrChan:
+			if !open {
+				return result
+			}
+		}
 		if evt.Event == whatsmeow.QRChannelEventCode {
 			showCode(evt.Code)
 			continue
@@ -51,5 +62,4 @@ func waitForPairing(qrChan <-chan whatsmeow.QRChannelItem, showCode func(string)
 			result = errors.New(evt.Event)
 		}
 	}
-	return result
 }

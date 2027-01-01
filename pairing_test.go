@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -31,12 +32,21 @@ func TestWaitForPairing(t *testing.T) {
 			close(events)
 			codes := 0
 			got := ""
-			if err := waitForPairing(events, func(string) { codes++ }); err != nil {
+			if err := waitForPairing(context.Background(), events, func(string) { codes++ }); err != nil {
 				got = err.Error()
 			}
 			if got != tt.want || codes != tt.codes {
 				t.Errorf("got error %q and %d codes, want %q and %d", got, codes, tt.want, tt.codes)
 			}
 		})
+	}
+}
+
+func TestWaitForPairingCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := waitForPairing(ctx, make(chan whatsmeow.QRChannelItem), func(string) {})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v, want %v", err, context.Canceled)
 	}
 }
