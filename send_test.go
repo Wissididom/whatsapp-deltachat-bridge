@@ -29,7 +29,7 @@ func (r *sendRecorder) CallResult(ctx context.Context, _ any, method string, par
 func TestSendToWhatsAppErrors(t *testing.T) {
 	client := whatsmeow.NewClient(&store.Device{}, nil)
 	recipient := types.NewJID("491234", types.DefaultUserServer)
-	if err := sendToWhatsApp(context.Background(), client, recipient, "hello"); err == nil {
+	if err := sendToWhatsApp(context.Background(), client, recipient, textMessage("hello")); err == nil {
 		t.Error("sending without a WhatsApp login should fail")
 	}
 }

@@ -8,25 +8,9 @@ import (
 	"strings"
 
 	"github.com/chatmail/rpc-client-go/v2/deltachat"
-	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
-
-func extensionFromMime(mimeType string) string {
-	switch mimeType {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/png":
-		return ".png"
-	case "image/gif":
-		return ".gif"
-	case "image/webp":
-		return ".webp"
-	default:
-		return ".bin"
-	}
-}
 
 func (b *bridge) handleWhatsAppEvent(evt any) {
 	msg, ok := evt.(*events.Message)
@@ -44,12 +28,17 @@ func (b *bridge) handleWhatsAppEvent(evt any) {
 
 func (b *bridge) relayToDeltaChat(ctx context.Context, msg *events.Message) error {
 	text := messageText(msg.Message)
-	image := msg.Message.GetImageMessage()
-	if text == "" && image == nil {
-		if types := messageTypes(msg.Message); len(types) > 0 {
-			log.Printf("Not forwarding unsupported WhatsApp message: %s", strings.Join(types, ", "))
+	media := messageMedia(msg.Message)
+	if text == "" && media == nil {
+		types := messageTypes(msg.Message)
+		if len(types) == 0 {
+			return nil
 		}
-		return nil
+		log.Printf("Not forwarding unsupported WhatsApp message: %s", strings.Join(types, ", "))
+		if !isContent(types) {
+			return nil
+		}
+		text = placeholder("Unsupported WhatsApp message: "+strings.Join(types, ", "), "")
 	}
 
 	chatId, err := b.groupFor(b.chatAddresses(ctx, msg.Info.MessageSource), func() string {
@@ -60,39 +49,24 @@ func (b *bridge) relayToDeltaChat(ctx context.Context, msg *events.Message) erro
 	}
 	sender := senderLabel(msg.Info.PushName, senderAddress(msg.Info.MessageSource))
 	data := deltachat.MessageData{OverrideSenderName: &sender}
-	if image != nil {
-		path, err := b.downloadImage(ctx, image)
+	if media != nil {
+		text = media.caption
+		path, err := b.download(ctx, media)
 		if err != nil {
-			return fmt.Errorf("could not download image: %w", err)
+			log.Printf("ERROR: could not forward %s of WhatsApp message %s: %v", media.kind, msg.Info.ID, err)
+			text = placeholder(fmt.Sprintf("Could not forward %s: %v", media.kind, err), media.caption)
+		} else {
+			defer os.Remove(path)
+			data.File = &path
+			data.Viewtype = &media.viewtype
+			if media.fileName != "" {
+				data.Filename = &media.fileName
+			}
 		}
-		defer os.Remove(path)
-		data.File = &path
-		text = image.GetCaption()
 	}
 	data.Text = &text
 	_, err = b.rpc.SendMsg(b.accId, chatId, data)
 	return err
-}
-
-// downloadImage saves an image to a temporary file and returns its path.
-func (b *bridge) downloadImage(ctx context.Context, image *waE2E.ImageMessage) (string, error) {
-	data, err := b.wa.Download(ctx, image)
-	if err != nil {
-		return "", err
-	}
-	file, err := os.CreateTemp("", "wa-image-*"+extensionFromMime(image.GetMimetype()))
-	if err != nil {
-		return "", err
-	}
-	_, err = file.Write(data)
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		os.Remove(file.Name())
-		return "", err
-	}
-	return file.Name(), nil
 }
 
 // chatAddresses returns the known addresses of a message's chat. If WhatsApp

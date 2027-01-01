@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -212,7 +213,7 @@ func TestForwardAndReply(t *testing.T) {
 	}
 
 	// Sending itself fails because the client is not connected
-	file := "image.jpg"
+	file := filepath.Join(t.TempDir(), "missing.jpg")
 	tests := []struct {
 		name string
 		msg  deltachat.Message
@@ -221,8 +222,12 @@ func TestForwardAndReply(t *testing.T) {
 		{"reply in linked group", deltachat.Message{ChatId: id, Text: "hello there"}, whatsmeow.ErrNotLoggedIn},
 		{"recipient in other chat", deltachat.Message{ChatId: 5, Text: "491234 hello"}, whatsmeow.ErrNotLoggedIn},
 		{"no recipient in other chat", deltachat.Message{ChatId: 5, Text: "hello there"}, errUsage},
-		{"file", deltachat.Message{ChatId: id, Text: "look", File: &file}, errOnlyText},
-		{"empty", deltachat.Message{ChatId: id}, errOnlyText},
+		{"recipient without text", deltachat.Message{ChatId: 5, Text: "491234"}, errUsage},
+		{"file in linked group", deltachat.Message{ChatId: id, File: &file}, os.ErrNotExist},
+		{"file with recipient", deltachat.Message{ChatId: 5, Text: "491234", File: &file}, os.ErrNotExist},
+		{"file without recipient", deltachat.Message{ChatId: 5, File: &file}, errUsage},
+		{"empty", deltachat.Message{ChatId: id}, errUnsupported},
+		{"call", deltachat.Message{ChatId: id, Text: "Incoming call", ViewType: deltachat.ViewtypeCall}, errUnsupported},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
