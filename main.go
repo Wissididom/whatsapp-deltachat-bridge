@@ -148,7 +148,7 @@ func waEventHandler(evt any) {
 				break
 			}
 			senderName := v.Info.PushName
-			senderId := v.Info.Sender.User
+			senderId := senderAddress(v.Info.MessageSource)
 			chatId := v.Info.Chat
 			// https://github.com/tulir/whatsmeow/blob/089932318bc2/proto/waE2E/WAWebProtobufsE2E.pb.go#L10365
 			conversation := messageText(v.Message)
