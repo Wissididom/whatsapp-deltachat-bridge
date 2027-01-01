@@ -34,6 +34,20 @@ func logEvent(bot *deltachat.Bot, accId uint32, event deltachat.EventType) {
 	}
 }
 
+// Configure the Delta Chat account if that has not happened yet.
+func configureAccount(bot *deltachat.Bot, accId uint32) {
+	if isConf, _ := bot.Rpc.IsConfigured(accId); !isConf {
+		log.Println("Bot not configured, configuring...")
+		botFlag := "1"
+		if err := bot.Rpc.SetConfig(accId, "bot", &botFlag); err != nil {
+			log.Fatalln(err)
+		}
+		if err := bot.Rpc.AddTransportFromQr(accId, os.Args[1]); err != nil {
+			log.Fatalln(err)
+		}
+	}
+}
+
 func runBridgeBot(bot *deltachat.Bot, accId uint32) {
 	sysinfo, _ := bot.Rpc.GetSystemInfo()
 	log.Println("Running deltachat core", sysinfo["deltachat_core_version"])
@@ -72,17 +86,6 @@ func runBridgeBot(bot *deltachat.Bot, accId uint32) {
 			log.Printf("resp=%+v err=%v", resp, err)
 		}
 	})
-
-	if isConf, _ := bot.Rpc.IsConfigured(accId); !isConf {
-		log.Println("Bot not configured, configuring...")
-		botFlag := "1"
-		if err := bot.Rpc.SetConfig(accId, "bot", &botFlag); err != nil {
-			log.Fatalln(err)
-		}
-		if err := bot.Rpc.AddTransportFromQr(accId, os.Args[1]); err != nil {
-			log.Fatalln(err)
-		}
-	}
 
 	inviteLink, _ := bot.Rpc.GetChatSecurejoinQrCode(accId, nil)
 	log.Println("Listening at:", inviteLink)
@@ -224,6 +227,18 @@ func waEventHandler(evt any) {
 }
 
 func main() {
+	// Delta Chat has to be ready before WhatsApp connects, because
+	// waEventHandler forwards messages as soon as they arrive.
+	trans := deltachat.NewIOTransport()
+	if err := trans.Open(); err != nil {
+		log.Fatalln(err)
+	}
+	defer trans.Close()
+	rpc := &deltachat.Rpc{Context: context.Background(), Transport: trans}
+	dcBot = *deltachat.NewBot(rpc)
+	accId := getAccount(rpc)
+	configureAccount(&dcBot, accId)
+
 	dbLog := waLog.Stdout("Database", "DEBUG", true)
 	ctx := context.Background()
 	container, err := sqlstore.New(ctx, "sqlite3", "file:/data/whatsapp.db?_foreign_keys=on", dbLog)
@@ -269,12 +284,5 @@ func main() {
 		}
 	}
 	defer waClient.Disconnect()
-	trans := deltachat.NewIOTransport()
-	if err := trans.Open(); err != nil {
-		log.Fatalln(err)
-	}
-	defer trans.Close()
-	rpc := &deltachat.Rpc{Context: context.Background(), Transport: trans}
-	dcBot = *deltachat.NewBot(rpc);
-	runBridgeBot(&dcBot, getAccount(rpc))
+	runBridgeBot(&dcBot, accId)
 }
