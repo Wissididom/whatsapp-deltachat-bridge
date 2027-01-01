@@ -31,7 +31,7 @@ func main() {
 // run starts the bridge and blocks until ctx is cancelled or an error occurs.
 func run(ctx context.Context) error {
 	// Delta Chat has to be ready before WhatsApp connects, because
-	// waEventHandler forwards messages as soon as they arrive.
+	// handleWhatsAppEvent forwards messages as soon as they arrive.
 	trans := deltachat.NewIOTransport()
 	if err := trans.Open(); err != nil {
 		return fmt.Errorf("could not start the Delta Chat RPC server: %w", err)
@@ -40,7 +40,7 @@ func run(ctx context.Context) error {
 	// Only startup calls are cancelled on shutdown, so that messages being
 	// forwarded at that moment can still be handed over.
 	startupRpc := &deltachat.Rpc{Context: ctx, Transport: trans}
-	dcBot = *deltachat.NewBot(&deltachat.Rpc{Context: context.Background(), Transport: trans})
+	bot := deltachat.NewBot(&deltachat.Rpc{Context: context.Background(), Transport: trans})
 	accId, err := getAccount(startupRpc)
 	if err != nil {
 		return err
@@ -48,6 +48,12 @@ func run(ctx context.Context) error {
 	if err := configureAccount(startupRpc, accId); err != nil {
 		return err
 	}
+
+	chats, err := openChatStore(ctx, "/data/bridge.db")
+	if err != nil {
+		return fmt.Errorf("could not open the bridge database: %w", err)
+	}
+	defer chats.Close()
 
 	waLogLevel := parseLogLevel(os.Getenv(waLogLevelEnv))
 	dbLog := waLog.Stdout("Database", waLogLevel, true)
@@ -62,8 +68,15 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("could not load the WhatsApp session: %w", err)
 	}
 	clientLog := waLog.Stdout("Client", waLogLevel, true)
-	waClient = whatsmeow.NewClient(deviceStore, clientLog)
-	waClient.AddEventHandler(waEventHandler)
+	waClient := whatsmeow.NewClient(deviceStore, clientLog)
+	b := &bridge{
+		rpc:            bot.Rpc,
+		accId:          accId,
+		wa:             waClient,
+		chats:          chats,
+		allowedSenders: parseAllowedSenders(os.Getenv(allowedSendersEnv)),
+	}
+	waClient.AddEventHandler(b.handleWhatsAppEvent)
 	defer waClient.Disconnect()
 	if waClient.Store.ID == nil {
 		// No ID stored, new login
@@ -76,5 +89,5 @@ func run(ctx context.Context) error {
 			return fmt.Errorf("could not connect to WhatsApp: %w", err)
 		}
 	}
-	return runBridgeBot(ctx, &dcBot, accId)
+	return b.run(ctx, bot)
 }

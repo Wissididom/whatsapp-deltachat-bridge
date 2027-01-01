@@ -11,8 +11,6 @@ import (
 	"github.com/mdp/qrterminal/v3"
 )
 
-var dcBot deltachat.Bot
-
 func logEvent(bot *deltachat.Bot, accId uint32, event deltachat.EventType) {
 	switch ev := event.(type) {
 	case *deltachat.EventTypeInfo:
@@ -43,8 +41,8 @@ func configureAccount(rpc *deltachat.Rpc, accId uint32) error {
 	return nil
 }
 
-// runBridgeBot processes Delta Chat events until ctx is cancelled.
-func runBridgeBot(ctx context.Context, bot *deltachat.Bot, accId uint32) error {
+// run processes Delta Chat events until ctx is cancelled.
+func (b *bridge) run(ctx context.Context, bot *deltachat.Bot) error {
 	sysinfo, err := bot.Rpc.GetSystemInfo()
 	if err != nil {
 		return fmt.Errorf("could not get Delta Chat system info: %w", err)
@@ -54,9 +52,8 @@ func runBridgeBot(ctx context.Context, bot *deltachat.Bot, accId uint32) error {
 	bot.On(&deltachat.EventTypeInfo{}, logEvent)
 	bot.On(&deltachat.EventTypeWarning{}, logEvent)
 	bot.On(&deltachat.EventTypeError{}, logEvent)
-	allowedSenders := parseAllowedSenders(os.Getenv(allowedSendersEnv))
-	if len(allowedSenders) == 0 {
-		log.Printf("WARNING: %s is not set, no messages will be sent to WhatsApp", allowedSendersEnv)
+	if len(b.allowedSenders) == 0 {
+		log.Printf("WARNING: %s is not set, no messages will be forwarded", allowedSendersEnv)
 	}
 	bot.OnNewMsg(func(bot *deltachat.Bot, accId uint32, msgId uint32) {
 		msg, err := bot.Rpc.GetMessage(accId, msgId)
@@ -65,21 +62,21 @@ func runBridgeBot(ctx context.Context, bot *deltachat.Bot, accId uint32) error {
 			return
 		}
 		if msg.FromId > deltachat.ContactLastSpecial {
-			if !isAllowedSender(allowedSenders, msg) {
+			if !isAllowedSender(b.allowedSenders, msg) {
 				log.Printf("WARNING: ignoring message from %s (encrypted: %t), not allowed by %s", msg.Sender.Address, msg.ShowPadlock, allowedSendersEnv)
 				return
 			}
 			if msg.IsInfo {
 				return
 			}
-			if err := sendToWhatsApp(context.Background(), waClient, msg.Text); err != nil {
+			if err := b.relayToWhatsApp(context.Background(), msg); err != nil {
 				log.Printf("ERROR: message %d was not sent to WhatsApp: %v", msgId, err)
 				replyWithError(bot.Rpc, accId, msg, err)
 			}
 		}
 	})
 
-	inviteLink, err := bot.Rpc.GetChatSecurejoinQrCode(accId, nil)
+	inviteLink, err := bot.Rpc.GetChatSecurejoinQrCode(b.accId, nil)
 	if err != nil {
 		return fmt.Errorf("could not get Delta Chat invite link: %w", err)
 	}

@@ -28,7 +28,7 @@ func (e eventTransport) CallResult(ctx context.Context, _ any, method string, _ 
 	return ctx.Err()
 }
 
-func TestRunBridgeBotStops(t *testing.T) {
+func TestBridgeStops(t *testing.T) {
 	for _, serverGone := range []bool{false, true} {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -37,7 +37,7 @@ func TestRunBridgeBotStops(t *testing.T) {
 			Transport: eventTransport{serverGone: serverGone},
 		})
 		done := make(chan error, 1)
-		go func() { done <- runBridgeBot(ctx, bot, 1) }()
+		go func() { done <- (&bridge{rpc: bot.Rpc, accId: 1}).run(ctx, bot) }()
 		if !serverGone {
 			cancel()
 		}

@@ -8,15 +8,12 @@ import (
 	"github.com/chatmail/rpc-client-go/v2/deltachat"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 )
 
-// sendToWhatsApp sends a Delta Chat message text to the recipient it names.
-func sendToWhatsApp(ctx context.Context, client *whatsmeow.Client, text string) error {
-	recipient, body, err := parseOutgoing(text)
-	if err != nil {
-		return err
-	}
+// sendToWhatsApp sends a text message to a WhatsApp chat.
+func sendToWhatsApp(ctx context.Context, client *whatsmeow.Client, recipient types.JID, body string) error {
 	resp, err := client.SendMessage(ctx, recipient, &waE2E.Message{
 		Conversation: proto.String(body),
 	})

@@ -37,8 +37,3 @@ func parseOutgoing(text string) (types.JID, string, error) {
 	}
 	return jid, body, nil
 }
-
-// formatForwarded returns the Delta Chat text for a forwarded WhatsApp message.
-func formatForwarded(senderName, senderId string, chat types.JID, text string) string {
-	return fmt.Sprintf("From: %s (%s) in Chat %s\n\n%s", senderName, senderId, chat, text)
-}

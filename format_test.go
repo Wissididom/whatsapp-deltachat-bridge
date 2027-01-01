@@ -1,10 +1,6 @@
 package main
 
-import (
-	"testing"
-
-	"go.mau.fi/whatsmeow/types"
-)
+import "testing"
 
 func TestParseOutgoing(t *testing.T) {
 	tests := []struct {
@@ -36,13 +32,5 @@ func TestParseOutgoing(t *testing.T) {
 				t.Errorf("got (%q, %q), want (%q, %q)", jid, body, tt.jid, tt.body)
 			}
 		})
-	}
-}
-
-func TestFormatForwarded(t *testing.T) {
-	got := formatForwarded("Alice", "491234@s.whatsapp.net", types.NewJID("1203630", types.GroupServer), "hi")
-	want := "From: Alice (491234@s.whatsapp.net) in Chat 1203630@g.us\n\nhi"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
 	}
 }

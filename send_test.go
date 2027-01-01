@@ -8,6 +8,7 @@ import (
 	"github.com/chatmail/rpc-client-go/v2/deltachat"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types"
 )
 
 // sendRecorder records the parameters of the last RPC call.
@@ -27,10 +28,8 @@ func (r *sendRecorder) CallResult(ctx context.Context, _ any, method string, par
 
 func TestSendToWhatsAppErrors(t *testing.T) {
 	client := whatsmeow.NewClient(&store.Device{}, nil)
-	if err := sendToWhatsApp(context.Background(), client, "hello there"); !errors.Is(err, errUsage) {
-		t.Errorf("missing recipient: got %v", err)
-	}
-	if err := sendToWhatsApp(context.Background(), client, "491234 hello"); err == nil {
+	recipient := types.NewJID("491234", types.DefaultUserServer)
+	if err := sendToWhatsApp(context.Background(), client, recipient, "hello"); err == nil {
 		t.Error("sending without a WhatsApp login should fail")
 	}
 }
