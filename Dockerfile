@@ -1,8 +1,13 @@
 # Build rpc server
 FROM rust:1.96 AS rpc-builder
 
+# Keep in sync with the rpc-client-go version in go.mod
+ARG DELTACHAT_CORE_VERSION=v2.56.0
+
 RUN cargo install \
+    --locked \
     --git https://github.com/chatmail/core/ \
+    --tag "$DELTACHAT_CORE_VERSION" \
     deltachat-rpc-server
 
 # Build Go app
