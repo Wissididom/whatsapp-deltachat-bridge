@@ -55,9 +55,21 @@ func runBridgeBot(bot *deltachat.Bot, accId uint32) {
 	bot.On(&deltachat.EventTypeInfo{}, logEvent)
 	bot.On(&deltachat.EventTypeWarning{}, logEvent)
 	bot.On(&deltachat.EventTypeError{}, logEvent)
+	allowedSenders := parseAllowedSenders(os.Getenv(allowedSendersEnv))
+	if len(allowedSenders) == 0 {
+		log.Printf("WARNING: %s is not set, no messages will be sent to WhatsApp", allowedSendersEnv)
+	}
 	bot.OnNewMsg(func(bot *deltachat.Bot, accId uint32, msgId uint32) {
-		msg, _ := bot.Rpc.GetMessage(accId, msgId)
+		msg, err := bot.Rpc.GetMessage(accId, msgId)
+		if err != nil {
+			log.Printf("ERROR: could not load message %d: %v", msgId, err)
+			return
+		}
 		if msg.FromId > deltachat.ContactLastSpecial {
+			if !isAllowedSender(allowedSenders, msg) {
+				log.Printf("WARNING: ignoring message from %s (encrypted: %t), not allowed by %s", msg.Sender.Address, msg.ShowPadlock, allowedSendersEnv)
+				return
+			}
 			parts := strings.SplitN(msg.Text, " ", 2)
 			if (len(parts) != 2) {
 				log.Println("message does not contain WhatsApp sender info")
@@ -139,7 +151,7 @@ func waEventHandler(evt any) {
 			senderId := v.Info.Sender.User
 			chatId := v.Info.Chat
 			// https://github.com/tulir/whatsmeow/blob/089932318bc2/proto/waE2E/WAWebProtobufsE2E.pb.go#L10365
-			conversation := v.Message.GetConversation();
+			conversation := messageText(v.Message)
 			if conversation != "" {
 				text := fmt.Sprintf(
 					"From: %s (%s) in Chat %s\n\n%s",
