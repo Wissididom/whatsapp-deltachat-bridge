@@ -249,26 +249,10 @@ func main() {
 	waClient.AddEventHandler(waEventHandler)
 	if waClient.Store.ID == nil {
 		// No ID stored, new login
-		qrChan, _ := waClient.GetQRChannel(context.Background())
-		err = waClient.Connect()
-		if err != nil {
-			panic(err)
-		}
-		for evt := range qrChan {
-			if evt.Event == "code" {
-				// Render the QR code here
-				//fmt.Println("QR code:", evt.Code)
-				config := qrterminal.Config{
-					Level: qrterminal.M,
-					Writer: os.Stdout,
-					BlackChar: qrterminal.BLACK,
-					WhiteChar: qrterminal.WHITE,
-					QuietZone: 1,
-				}
-				qrterminal.GenerateWithConfig(evt.Code, config)
-			} else {
-				fmt.Println("Login event:", evt.Event)
-			}
+		if err := pairWhatsApp(ctx, waClient); err != nil {
+			waClient.Disconnect()
+			trans.Close()
+			log.Fatalln("WhatsApp pairing failed:", err)
 		}
 	} else {
 		// Already logged in, just connect
