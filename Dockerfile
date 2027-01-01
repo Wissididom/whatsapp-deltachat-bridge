@@ -11,7 +11,7 @@ RUN cargo install \
     deltachat-rpc-server
 
 # Build Go app
-FROM golang:1.26 AS go-builder
+FROM golang:1.27 AS go-builder
 
 WORKDIR /src
 
